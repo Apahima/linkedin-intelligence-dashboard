@@ -425,20 +425,45 @@ POST: "${post}"
 function handleCSV(e) {
   const file = e.target.files[0];
   if (!file) return;
-  Papa.parse(file, {
-    header: true, skipEmptyLines: true,
-    complete: function(results) {
-      csvData = results.data;
-      document.getElementById('upload-area').classList.add('has-file');
-      document.getElementById('upload-emoji').textContent = '✅';
-      document.getElementById('upload-text').textContent = file.name;
-      document.getElementById('upload-sub').textContent = '';
-      const s = document.getElementById('upload-success');
-      s.style.display = 'flex';
-      s.innerHTML = `✅ ${csvData.length} connections loaded and ready`;
-      document.getElementById('network-btn').disabled = false;
+
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const text = ev.target.result;
+    const lines = text.split('\n');
+
+    // Find the real header row — LinkedIn exports have note rows at the top
+    // The real header starts with "First Name"
+    let headerIndex = lines.findIndex(l => l.trim().startsWith('First Name'));
+    if (headerIndex === -1) {
+      showError('network-error', 'Could not read CSV. Make sure you uploaded the LinkedIn Connections export file.');
+      return;
     }
-  });
+
+    // Rebuild CSV from the real header row onward
+    const cleanedCSV = lines.slice(headerIndex).join('\n');
+
+    Papa.parse(cleanedCSV, {
+      header: true,
+      skipEmptyLines: true,
+      complete: function(results) {
+        csvData = results.data.filter(r => r['First Name'] || r['Last Name']);
+        if (csvData.length === 0) {
+          showError('network-error', 'No connections found in this file. Please check the file and try again.');
+          return;
+        }
+        document.getElementById('upload-area').classList.add('has-file');
+        document.getElementById('upload-emoji').textContent = '✅';
+        document.getElementById('upload-text').textContent = file.name;
+        document.getElementById('upload-sub').textContent = '';
+        const s = document.getElementById('upload-success');
+        s.style.display = 'flex';
+        s.innerHTML = `✅ ${csvData.length} connections loaded and ready`;
+        document.getElementById('network-btn').disabled = false;
+        hideError('network-error');
+      }
+    });
+  };
+  reader.readAsText(file);
 }
 
 async function analyzeNetwork() {
